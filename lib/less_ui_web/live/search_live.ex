@@ -9,6 +9,7 @@ defmodule LessUiWeb.SearchLive do
 
   use LessUiWeb, :live_view
 
+  alias LessUi.History
   alias LessUi.Search.Server
 
   @max_query_length 500
@@ -24,7 +25,8 @@ defmodule LessUiWeb.SearchLive do
      |> assign(:empty_hint, false)
      |> assign(:last_query, nil)
      |> assign(:selected, nil)
-     |> assign(:viewer_error, nil)}
+     |> assign(:viewer_error, nil)
+     |> assign(:history, History.recent())}
   end
 
   @impl true
@@ -49,6 +51,11 @@ defmodule LessUiWeb.SearchLive do
       {:error, _} ->
         {:noreply, assign(socket, viewer_error: "That result points outside the PDF library.")}
     end
+  end
+
+  @impl true
+  def handle_event("rerun", %{"query" => query}, socket) do
+    handle_event("search", %{"search" => %{"query" => query}}, socket)
   end
 
   @impl true
@@ -84,28 +91,35 @@ defmodule LessUiWeb.SearchLive do
 
   @impl true
   def handle_async(:search, {:ok, result}, socket) do
-    case result do
-      {:ok, []} ->
-        {:noreply, finish_search(socket, matches: [], error: nil)}
+    query = socket.assigns.last_query || ""
 
-      {:ok, matches} ->
-        sorted = Enum.sort_by(matches, & &1.score, :desc)
-        {:noreply, finish_search(socket, matches: sorted, error: nil)}
+    {matches, error, match_count, status} =
+      case result do
+        {:ok, []} -> {[], nil, 0, "ok"}
+        {:ok, matches} -> {Enum.sort_by(matches, & &1.score, :desc), nil, length(matches), "ok"}
+        {:error, reason} -> {nil, error_message(reason), 0, "error"}
+      end
 
-      {:error, reason} ->
-        {:noreply, finish_search(socket, matches: nil, error: error_message(reason))}
-    end
+    History.record(query, match_count, status)
+
+    {:noreply,
+     socket
+     |> assign(:searching, false)
+     |> assign(:matches, matches)
+     |> assign(:error, error)
+     |> assign(:history, History.recent())}
   end
 
   def handle_async(:search, {:exit, reason}, socket) do
-    {:noreply, finish_search(socket, matches: nil, error: "Search failed: #{inspect(reason)}")}
-  end
+    query = socket.assigns.last_query || ""
+    History.record(query, 0, "error")
 
-  defp finish_search(socket, opts) do
-    socket
-    |> assign(:searching, false)
-    |> assign(:matches, Keyword.get(opts, :matches))
-    |> assign(:error, Keyword.get(opts, :error))
+    {:noreply,
+     socket
+     |> assign(:searching, false)
+     |> assign(:matches, nil)
+     |> assign(:error, "Search failed: #{inspect(reason)}")
+     |> assign(:history, History.recent())}
   end
 
   defp error_message(:timeout), do: "Search timed out. Please try again."
@@ -170,6 +184,35 @@ defmodule LessUiWeb.SearchLive do
             <%= if @searching do %>
               <div id="searching-state" class="mt-6 text-base-content/60 flex items-center gap-2">
                 <span class="loading loading-spinner loading-md"></span> Searching your PDFs…
+              </div>
+            <% end %>
+
+            <%= if @history != [] do %>
+              <div class="mt-8">
+                <h2 class="text-sm font-semibold text-base-content/70 mb-2">Recent searches</h2>
+                <ul id="history-list" class="space-y-1">
+                  <%= for entry <- @history do %>
+                    <li>
+                      <button
+                        type="button"
+                        id={"history-#{entry.id}"}
+                        class="w-full text-left rounded-lg px-3 py-2 hover:bg-base-200 transition flex items-center justify-between gap-2"
+                        phx-click="rerun"
+                        phx-value-query={entry.query}
+                      >
+                        <span class="truncate">{entry.query}</span>
+                        <span class="text-xs text-base-content/50 flex-none">
+                          <%= if entry.status == "ok" do %>
+                            {entry.match_count} match{if entry.match_count == 1, do: "", else: "es"}
+                          <% else %>
+                            error
+                          <% end %>
+                          · {Calendar.strftime(entry.inserted_at, "%Y-%m-%d %H:%M")}
+                        </span>
+                      </button>
+                    </li>
+                  <% end %>
+                </ul>
               </div>
             <% end %>
 

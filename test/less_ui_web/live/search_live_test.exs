@@ -1,5 +1,6 @@
 defmodule LessUiWeb.SearchLiveTest do
-  use LessUiWeb.ConnCase, async: true
+  # async: false — SQLite sandbox serializes DB writes (history persistence)
+  use LessUiWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
 
@@ -154,6 +155,50 @@ defmodule LessUiWeb.SearchLiveTest do
 
     assert has_element?(view, "#viewer-error")
     refute has_element?(view, "#pdf-viewer")
+  end
+
+  test "a completed search is persisted and listed in history (AC5.1, AC5.2)", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#search-form", search: %{query: "history probe"})
+    |> render_submit()
+
+    render_async(view, 5_000)
+
+    assert has_element?(view, "#history-list")
+    assert render(view) =~ "history probe"
+    assert render(view) =~ "3 matches"
+  end
+
+  test "clicking a history entry re-runs the search (AC5.2)", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#search-form", search: %{query: "first query"})
+    |> render_submit()
+
+    render_async(view, 5_000)
+    assert render(view) =~ "first query"
+
+    # Submit a different query, then click the history entry for the first
+    view
+    |> form("#search-form", search: %{query: "second query"})
+    |> render_submit()
+
+    render_async(view, 5_000)
+
+    html =
+      view
+      |> element("#history-list button", "first query")
+      |> render_click()
+
+    # After re-run, the form is populated with the history query (AC1.3)
+    assert html =~ "first query"
+
+    # The re-run is async — wait for results to render
+    render_async(view, 5_000)
+    assert has_element?(view, "#results-list")
   end
 
   test "search button is disabled while searching (AC8.2)", %{conn: conn} do

@@ -13,12 +13,16 @@ defmodule LessUiWeb.PdfControllerTest do
       assert response_content_type(conn, :pdf)
       assert get_resp_header(conn, "accept-ranges") == ["bytes"]
       assert conn.resp_body =~ "%PDF-1.4"
+      # Distinct content proves we served the right file
+      assert conn.resp_body =~ "LECTURE_03 unique marker"
     end
 
-    test "serves a nested PDF path", %{conn: conn} do
+    test "serves a nested PDF path with its own distinct content", %{conn: conn} do
       conn = get(conn, ~p"/pdfs/papers/fairness.pdf")
       assert conn.status == 200
       assert response_content_type(conn, :pdf)
+      assert conn.resp_body =~ "FAIRNESS unique marker"
+      refute conn.resp_body =~ "LECTURE_03"
     end
 
     @traversal_paths [
