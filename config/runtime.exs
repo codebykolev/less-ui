@@ -78,15 +78,13 @@ if config_env() == :prod do
 
   config :less_ui, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
+  # AC8.3: bind to loopback by default; all interfaces only when explicitly
+  # requested via PHX_BIND_ALL=1 (this is a single-user local tool).
+  ip = LessUi.bind_ip(System.get_env("PHX_BIND_ALL"))
+
   config :less_ui, LessUiWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
-    http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
-    ],
+    http: [ip: ip],
     secret_key_base: secret_key_base
 
   # ## SSL Support
