@@ -47,10 +47,21 @@ defmodule LessUi.Search.CliProviderTest do
     test "non-zero exit returns {:error, :cli_failed}" do
       assert {:error, :cli_failed} = CliProvider.search("fail")
     end
+
+    test "missing executable returns {:error, :cli_not_found} instead of crashing (AC6.1)" do
+      original = Application.get_env(:less_ui, :search_cmd)
+      Application.put_env(:less_ui, :search_cmd, "/nonexistent/vsearch --query")
+
+      try do
+        assert {:error, :cli_not_found} = CliProvider.search("hello")
+      after
+        Application.put_env(:less_ui, :search_cmd, original)
+      end
+    end
   end
 
   describe "search/1 timeout (AC2.3)" do
-    @tag :timeout
+    @tag :slow
     test "slow CLI is killed and returns {:error, :timeout}" do
       assert {:error, :timeout} = CliProvider.search("slow")
     end

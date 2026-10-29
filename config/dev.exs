@@ -52,6 +52,13 @@ config :less_ui, LessUiWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :less_ui, dev_routes: true
 
+# In dev, default to the fake CLI so the skeleton runs without a real
+# vector index. Override with SEARCH_CMD=/path/to/vsearch --query to use
+# the real tool (runtime.exs applies env overrides after this file).
+config :less_ui,
+  search_cmd: Path.expand("../priv/fake_cli.sh", __DIR__) <> " --query",
+  pdf_root: Path.expand("../pdfs", __DIR__)
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 

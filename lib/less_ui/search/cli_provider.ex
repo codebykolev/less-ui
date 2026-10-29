@@ -33,11 +33,29 @@ defmodule LessUi.Search.CliProvider do
 
   defp run_cli(executable, args, timeout, pdf_root) do
     port =
-      Port.open(
-        {:spawn_executable, String.to_charlist(executable)},
-        [:binary, :exit_status, :stderr_to_stdout, {:args, Enum.map(args, &String.to_charlist/1)}]
-      )
+      try do
+        Port.open(
+          {:spawn_executable, String.to_charlist(executable)},
+          [
+            :binary,
+            :exit_status,
+            :stderr_to_stdout,
+            {:args, Enum.map(args, &String.to_charlist/1)}
+          ]
+        )
+      rescue
+        ErlangError -> nil
+      end
 
+    if is_nil(port) do
+      Logger.error("Search CLI executable not found: #{executable}")
+      {:error, :cli_not_found}
+    else
+      run_port(port, timeout, pdf_root)
+    end
+  end
+
+  defp run_port(port, timeout, pdf_root) do
     timer = Process.send_after(self(), :cli_timeout, timeout)
 
     result = collect_cli_output(port, timer, pdf_root, <<>>)
