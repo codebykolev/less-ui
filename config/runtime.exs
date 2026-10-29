@@ -23,6 +23,13 @@ end
 config :less_ui, LessUiWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# LESS app configuration: PDF root and search CLI command.
+# Overridable via environment variables in every environment.
+config :less_ui,
+  pdf_root: System.get_env("PDF_ROOT") || Path.expand("../pdfs", __DIR__),
+  search_cmd: System.get_env("SEARCH_CMD") || "vsearch --query",
+  search_timeout_ms: String.to_integer(System.get_env("SEARCH_TIMEOUT_MS", "15000"))
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :less_ui, LessUiWeb.Endpoint,

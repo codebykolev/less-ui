@@ -11,9 +11,13 @@ semantically — and jump straight to the matching page.
 - **Decisions:** [docs/adr/](docs/adr/)
 
 ---
-To start your Phoenix server:
+## Quick start
 
 * Run `mix setup` to install and setup dependencies
+* (Optional) Set environment variables:
+  * `PDF_ROOT` — directory containing your PDFs (default: `./pdfs`)
+  * `SEARCH_CMD` — vector-search CLI command (default: `vsearch --query`)
+  * `SEARCH_TIMEOUT_MS` — CLI timeout in ms (default: `15000`)
 * Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
 
 Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
