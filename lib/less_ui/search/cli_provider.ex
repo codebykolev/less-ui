@@ -19,6 +19,7 @@ defmodule LessUi.Search.CliProvider do
 
   @behaviour LessUi.Search.Provider
 
+  alias LessUi.PdfPaths
   alias LessUi.Search.Match
 
   require Logger
@@ -105,7 +106,7 @@ defmodule LessUi.Search.CliProvider do
   defp build_matches(raw_matches, pdf_root) do
     Enum.reduce_while(raw_matches, {:ok, []}, fn raw, {:ok, acc} ->
       with {:ok, match} <- Match.from_cli_map(raw),
-           :ok <- validate_path(match.file, pdf_root) do
+           :ok <- PdfPaths.validate(match.file, pdf_root) do
         {:cont, {:ok, [match | acc]}}
       else
         {:error, reason} -> {:halt, {:error, reason}}
@@ -119,30 +120,11 @@ defmodule LessUi.Search.CliProvider do
 
   @doc """
   Validates that `file` (relative to `PDF_ROOT`) resolves to a path inside
-  `PDF_ROOT`. Rejects absolute paths, `..` traversal, and empty segments.
+  `PDF_ROOT`. Delegates to `LessUi.PdfPaths.validate/2` (shared with the
+  PDF-serving controller).
   """
   @spec validate_path(String.t(), String.t()) :: :ok | {:error, :path_traversal}
-  def validate_path(file, pdf_root) do
-    root = Path.expand(pdf_root)
-
-    cond do
-      file == "" or is_nil(file) ->
-        {:error, :path_traversal}
-
-      Path.type(file) == :absolute ->
-        {:error, :path_traversal}
-
-      true ->
-        candidate = Path.expand(Path.join(root, file))
-
-        if String.starts_with?(candidate, root <> "/") do
-          :ok
-        else
-          Logger.warning("Rejected path outside PDF_ROOT: #{file}")
-          {:error, :path_traversal}
-        end
-    end
-  end
+  def validate_path(file, pdf_root), do: PdfPaths.validate(file, pdf_root)
 
   defp search_cmd, do: Application.get_env(:less_ui, :search_cmd, "vsearch --query")
   defp search_timeout_ms, do: Application.get_env(:less_ui, :search_timeout_ms, 15_000)

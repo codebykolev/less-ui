@@ -39,3 +39,11 @@ npm-debug.log
 *.db
 *.db-*
 
+# The PDF library is user data, not source — point PDF_ROOT at your real
+# collection; only the tiny dev placeholders are committed.
+/pdfs/*
+!/pdfs/docs/
+!/pdfs/papers/
+!/pdfs/docs/lecture_03.pdf
+!/pdfs/papers/fairness.pdf
+

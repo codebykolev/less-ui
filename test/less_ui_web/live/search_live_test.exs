@@ -119,6 +119,43 @@ defmodule LessUiWeb.SearchLiveTest do
     end
   end
 
+  test "clicking a result opens the PDF viewer on that page without reload (AC3.2, AC4.1)", %{
+    conn: conn
+  } do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view
+    |> form("#search-form", search: %{query: "mandatory voting"})
+    |> render_submit()
+
+    render_async(view, 5_000)
+
+    # Viewer pane initially empty
+    assert has_element?(view, "#viewer-empty")
+    refute has_element?(view, "#pdf-viewer")
+
+    # Click the first result (lecture_03.pdf page 14)
+    view |> element("#result-button-1") |> render_click()
+
+    assert has_element?(view, "#pdf-viewer")
+    assert has_element?(view, "#pdf-viewer[src='/pdfs/docs/lecture_03.pdf#page=14']")
+    refute has_element?(view, "#viewer-empty")
+
+    # Click the second result (fairness.pdf page 3) — src updates in place
+    view |> element("#result-button-2") |> render_click()
+    assert has_element?(view, "#pdf-viewer[src='/pdfs/papers/fairness.pdf#page=3']")
+  end
+
+  test "selecting a result whose file is missing shows a friendly error (AC4.3)", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    # Push the select event directly with a file that does not exist on disk
+    view |> render_click("select", %{"file" => "docs/gone.pdf", "page" => "1"})
+
+    assert has_element?(view, "#viewer-error")
+    refute has_element?(view, "#pdf-viewer")
+  end
+
   test "search button is disabled while searching (AC8.2)", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 

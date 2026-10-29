@@ -22,13 +22,33 @@ defmodule LessUiWeb.SearchLive do
      |> assign(:matches, nil)
      |> assign(:error, nil)
      |> assign(:empty_hint, false)
-     |> assign(:last_query, nil)}
+     |> assign(:last_query, nil)
+     |> assign(:selected, nil)
+     |> assign(:viewer_error, nil)}
   end
 
   @impl true
   def handle_event("retry", _params, socket) do
     query = socket.assigns.last_query || ""
     handle_event("search", %{"search" => %{"query" => query}}, socket)
+  end
+
+  @impl true
+  def handle_event("select", %{"file" => file, "page" => page}, socket) do
+    pdf_root = Application.fetch_env!(:less_ui, :pdf_root)
+    page = String.to_integer(page)
+
+    case LessUi.PdfPaths.resolve(file, pdf_root) do
+      {:ok, absolute} ->
+        if File.regular?(absolute) do
+          {:noreply, assign(socket, selected: %{file: file, page: page}, viewer_error: nil)}
+        else
+          {:noreply, assign(socket, viewer_error: "That PDF file is missing or unreadable.")}
+        end
+
+      {:error, _} ->
+        {:noreply, assign(socket, viewer_error: "That result points outside the PDF library.")}
+    end
   end
 
   @impl true
@@ -53,6 +73,8 @@ defmodule LessUiWeb.SearchLive do
           |> assign(:error, nil)
           |> assign(:empty_hint, false)
           |> assign(:last_query, query)
+          |> assign(:selected, nil)
+          |> assign(:viewer_error, nil)
           |> assign(:form, to_form(%{"query" => query}, as: :search))
           |> start_async(:search, fn -> Server.search(query) end)
 
@@ -100,81 +122,119 @@ defmodule LessUiWeb.SearchLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <div class="mx-auto max-w-3xl">
+      <div class="mx-auto max-w-6xl">
         <h1 class="text-2xl font-bold mb-1">Semantic PDF Search</h1>
         <p class="text-base-content/70 mb-6">
           Search your PDF collection with natural language and jump to the matching page.
         </p>
 
-        <.form for={@form} id="search-form" phx-submit="search" class="flex gap-2">
-          <.input
-            field={@form[:query]}
-            type="text"
-            placeholder="e.g. the argument against mandatory voting"
-            class="input flex-1"
-            autocomplete="off"
-            phx-debounce="300"
-          />
-          <button
-            type="submit"
-            id="search-button"
-            class="btn btn-primary"
-            disabled={@searching}
-          >
-            <%= if @searching do %>
-              <span class="loading loading-spinner loading-sm"></span> Searching…
-            <% else %>
-              Search
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div>
+            <.form for={@form} id="search-form" phx-submit="search" class="flex gap-2">
+              <.input
+                field={@form[:query]}
+                type="text"
+                placeholder="e.g. the argument against mandatory voting"
+                class="input flex-1"
+                autocomplete="off"
+                phx-debounce="300"
+              />
+              <button
+                type="submit"
+                id="search-button"
+                class="btn btn-primary"
+                disabled={@searching}
+              >
+                <%= if @searching do %>
+                  <span class="loading loading-spinner loading-sm"></span> Searching…
+                <% else %>
+                  Search
+                <% end %>
+              </button>
+            </.form>
+
+            <%= if @empty_hint do %>
+              <p id="empty-hint" class="text-sm text-warning mt-2">Enter a query to search.</p>
             <% end %>
-          </button>
-        </.form>
 
-        <%= if @empty_hint do %>
-          <p id="empty-hint" class="text-sm text-warning mt-2">Enter a query to search.</p>
-        <% end %>
+            <%= if @error do %>
+              <div id="search-error" class="alert alert-error mt-4" role="alert">
+                <.icon name="hero-exclamation-triangle" class="size-5" />
+                <span>{@error}</span>
+                <button id="retry-button" class="btn btn-sm btn-ghost" phx-click="retry">
+                  Retry
+                </button>
+              </div>
+            <% end %>
 
-        <%= if @error do %>
-          <div id="search-error" class="alert alert-error mt-4" role="alert">
-            <.icon name="hero-exclamation-triangle" class="size-5" />
-            <span>{@error}</span>
-            <button id="retry-button" class="btn btn-sm btn-ghost" phx-click="retry">
-              Retry
-            </button>
-          </div>
-        <% end %>
+            <%= if @searching do %>
+              <div id="searching-state" class="mt-6 text-base-content/60 flex items-center gap-2">
+                <span class="loading loading-spinner loading-md"></span> Searching your PDFs…
+              </div>
+            <% end %>
 
-        <%= if @searching do %>
-          <div id="searching-state" class="mt-6 text-base-content/60 flex items-center gap-2">
-            <span class="loading loading-spinner loading-md"></span> Searching your PDFs…
-          </div>
-        <% end %>
-
-        <%= if @matches != nil and not @searching do %>
-          <%= if @matches == [] do %>
-            <div id="no-results" class="mt-6 alert alert-info">
-              <.icon name="hero-magnifying-glass" class="size-5" />
-              <span>No results found. Try rephrasing your query.</span>
-            </div>
-          <% else %>
-            <ol id="results-list" class="mt-6 space-y-2">
-              <%= for {match, rank} <- Enum.with_index(@matches, 1) do %>
-                <li
-                  id={"result-#{rank}"}
-                  class="flex items-center justify-between rounded-lg border border-base-300 px-4 py-3 hover:bg-base-200 transition"
-                >
-                  <div class="flex items-center gap-3">
-                    <span class="badge badge-primary badge-sm">#{rank}</span>
-                    <span class="font-medium">{match.document_name}</span>
-                    <span class="text-sm text-base-content/60">page {match.page}</span>
-                  </div>
-                  <span class="text-sm font-mono text-base-content/70">
-                    {Float.round(match.score, 3)}
-                  </span>
-                </li>
+            <%= if @matches != nil and not @searching do %>
+              <%= if @matches == [] do %>
+                <div id="no-results" class="mt-6 alert alert-info">
+                  <.icon name="hero-magnifying-glass" class="size-5" />
+                  <span>No results found. Try rephrasing your query.</span>
+                </div>
+              <% else %>
+                <ol id="results-list" class="mt-6 space-y-2">
+                  <%= for {match, rank} <- Enum.with_index(@matches, 1) do %>
+                    <li id={"result-#{rank}"}>
+                      <button
+                        type="button"
+                        id={"result-button-#{rank}"}
+                        class="w-full flex items-center justify-between rounded-lg border border-base-300 px-4 py-3 hover:bg-base-200 transition text-left"
+                        phx-click="select"
+                        phx-value-file={match.file}
+                        phx-value-page={match.page}
+                      >
+                        <div class="flex items-center gap-3">
+                          <span class="badge badge-primary badge-sm">#{rank}</span>
+                          <span class="font-medium">{match.document_name}</span>
+                          <span class="text-sm text-base-content/60">page {match.page}</span>
+                        </div>
+                        <span class="text-sm font-mono text-base-content/70">
+                          {Float.round(match.score, 3)}
+                        </span>
+                      </button>
+                    </li>
+                  <% end %>
+                </ol>
               <% end %>
-            </ol>
-          <% end %>
-        <% end %>
+            <% end %>
+          </div>
+          <%!-- end left column --%>
+
+          <div id="viewer-pane">
+            <%= if @viewer_error do %>
+              <div id="viewer-error" class="alert alert-warning mt-6" role="alert">
+                <.icon name="hero-exclamation-triangle" class="size-5" />
+                <span>{@viewer_error}</span>
+              </div>
+            <% end %>
+            <%= if @selected do %>
+              <h2 class="text-sm font-semibold mb-2 text-base-content/70">
+                {@selected.file} — page {@selected.page}
+              </h2>
+              <iframe
+                id="pdf-viewer"
+                src={"/pdfs/#{@selected.file}#page=#{@selected.page}"}
+                class="w-full h-[80vh] rounded-lg border border-base-300 bg-base-100"
+                title="PDF viewer"
+              ></iframe>
+            <% else %>
+              <div
+                id="viewer-empty"
+                class="h-[80vh] rounded-lg border border-dashed border-base-300 flex items-center justify-center text-base-content/50"
+              >
+                Click a result to view the matching page here.
+              </div>
+            <% end %>
+          </div>
+        </div>
       </div>
     </Layouts.app>
     """
