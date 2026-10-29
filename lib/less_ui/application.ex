@@ -14,8 +14,7 @@ defmodule LessUi.Application do
        repos: Application.fetch_env!(:less_ui, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:less_ui, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: LessUi.PubSub},
-      # Start a worker by calling: LessUi.Worker.start_link(arg)
-      # {LessUi.Worker, arg},
+      LessUi.Search.Server,
       # Start to serve requests, typically the last entry
       LessUiWeb.Endpoint
     ]
