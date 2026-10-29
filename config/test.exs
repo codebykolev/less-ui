@@ -30,3 +30,10 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# Use the fake CLI in tests so no real vector index is needed, and point
+# PDF_ROOT at a fixture directory for path-validation tests.
+config :less_ui,
+  search_cmd: Path.expand("../priv/fake_cli.sh", __DIR__) <> " --query",
+  search_timeout_ms: 2_000,
+  pdf_root: Path.expand("../test/fixtures/pdfs", __DIR__)

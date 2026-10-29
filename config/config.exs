@@ -11,6 +11,12 @@ config :less_ui,
   ecto_repos: [LessUi.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# LESS app defaults — overridable via env vars in runtime.exs or per-env config.
+config :less_ui,
+  pdf_root: Path.expand("../pdfs", __DIR__),
+  search_cmd: "vsearch --query",
+  search_timeout_ms: 15_000
+
 # Configure the endpoint
 config :less_ui, LessUiWeb.Endpoint,
   url: [host: "localhost"],
